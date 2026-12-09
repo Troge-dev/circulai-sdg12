@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- TODO: Add your project name and describe the actual service below. -->
+  <title>Your Project Name</title>
+  <link rel="stylesheet" href="/web/style.css">
+  <script src="/web/chat.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>Your Project Name</h1>
+        <p>Describe what your chatbot helps users do.</p>
+      </div>
+      <button type="button" id="reset" disabled>New conversation</button>
+    </header>
+    <p id="status" role="status">Connecting…</p>
+    <section id="messages" aria-label="Conversation" aria-live="polite"></section>
+    <form id="chat">
+      <label for="message">Your message</label>
+      <textarea id="message" rows="2" maxlength="1500" required></textarea>
+      <button id="send" disabled>Send</button>
+    </form>
+  </main>
+</body>
+</html>

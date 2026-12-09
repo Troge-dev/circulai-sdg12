@@ -1,0 +1,19 @@
+/* TODO: Customize the colors and typography for your audience and brand. */
+:root {
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #18302c;
+  background: #f0f5f2;
+}
+body { margin: 0; padding: 1rem; }
+main { max-width: 44rem; margin: 3rem auto; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; flex-wrap: wrap; }
+h1 { margin: 0; font-size: clamp(1.6rem, 5vw, 2.3rem); }
+header p { margin: .25rem 0; }
+#status { min-height: 1.5em; color: #395b54; }
+article { border: 1px solid #c8dbd1; background: white; padding: .7rem .9rem; margin: .6rem 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+article.user { background: #dcece5; }
+form { display: grid; gap: .5rem; margin-top: 1.2rem; }
+textarea, button { font: inherit; }
+textarea { padding: .6rem; border: 1px solid #53786d; border-radius: .3rem; }
+button { width: fit-content; padding: .45rem .8rem; border: 0; border-radius: .3rem; background: #215746; color: white; cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
