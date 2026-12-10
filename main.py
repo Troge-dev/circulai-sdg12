@@ -1,4 +1,4 @@
-"""Serve the chat page and connect browser requests to the agent."""
+"""Serve the CirculAI chat page and connect browser requests to the LangGraph workflow."""
 
 import os
 from pathlib import Path
@@ -12,11 +12,12 @@ from pydantic import BaseModel, ConfigDict, Field
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
 
+from agent.controller import get_api_key
 from agent.memory import open_conversation
 from agent.prompt import SYSTEM_PROMPT
 from agent.workflow import reply
 
-app = FastAPI(title="DS314 Chatbot Starter")
+app = FastAPI(title="CirculAI — SDG 12 Circular Economy & Waste Audit Advisor")
 app.mount("/web", StaticFiles(directory=ROOT / "web"), name="web")
 COOKIE = "ds314_session"
 
@@ -26,12 +27,15 @@ class ChatInput(BaseModel):
     message: str = Field(min_length=1, max_length=1500)
 
 
-def browser_chat(request, response, *, reset=False):
+def browser_chat(request: Request, response: Response, *, reset: bool = False):
     current = request.cookies.get(COOKIE)
     token, conversation = open_conversation(current, reset=reset)
     if token != current:
         response.set_cookie(
-            COOKIE, token, httponly=True, samesite="strict",
+            COOKIE,
+            token,
+            httponly=True,
+            samesite="strict",
             secure=request.url.scheme == "https" or os.getenv("RENDER") == "true",
         )
     response.headers["Cache-Control"] = "no-store"
@@ -47,7 +51,7 @@ def home():
 def session(request: Request, response: Response):
     conversation = browser_chat(request, response)
     with conversation.lock:
-        configured = bool(SYSTEM_PROMPT.strip() and os.getenv("GEMINI_API_KEY", "").strip())
+        configured = bool(SYSTEM_PROMPT.strip() and get_api_key())
         return {"configured": configured, "messages": list(conversation.messages)}
 
 
@@ -59,8 +63,6 @@ def reset(request: Request, response: Response):
 
 @app.post("/api/chat")
 def chat(body: ChatInput, request: Request, response: Response):
-    # TODO: Apply limits and access rules that fit your audience before exposing
-    # tools that read private data, change records, or use paid services.
     conversation = browser_chat(request, response)
     if not conversation.lock.acquire(blocking=False):
         raise HTTPException(409, "Please wait for your previous message to finish.")

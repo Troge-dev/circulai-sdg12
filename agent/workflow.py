@@ -1,4 +1,4 @@
-"""Run a bounded decide → tool → decide loop, then return the reply."""
+"""Run a bounded decide -> tool -> decide LangGraph loop, then return the reply."""
 
 import json
 import logging
@@ -21,44 +21,49 @@ class State(TypedDict):
     decision: dict
     steps: int
     answer: str
+    model_used: str
 
 
-def decide(state):
+def decide(state: State) -> dict:
     if state["steps"] >= MAX_DECISIONS:
-        return {"answer": "I reached my step limit. Try asking for one thing at a time."}
+        return {"answer": "I reached my step limit (4/4). Please ask for one audit step at a time."}
     try:
         decision = choose(state)
     except Exception as error:
-        # Log the error type only. Provider exception text can contain sensitive data.
+        # Log the error type only; provider exception details may contain sensitive data.
         logger.warning("Model request failed (%s)", type(error).__name__)
-        return {"answer": "The model could not respond. Try again shortly or check the server settings."}
-    return {"decision": decision, "answer": decision.get("answer", ""), "steps": state["steps"] + 1}
+        return {"answer": "The model could not respond right now. Please try again shortly or check server settings."}
+    return {
+        "decision": decision,
+        "answer": decision.get("answer", ""),
+        "model_used": decision.get("model", state.get("model_used", "")),
+        "steps": state["steps"] + 1,
+    }
 
 
-def execute_tool(state):
+def execute_tool(state: State) -> dict:
     decision = state["decision"]
     name = decision["tool"]
     tool = TOOLS.get(name)
     if tool is None:
-        result = {"status": "error", "detail": "This tool is not available."}
+        result = {"status": "error", "detail": f"Tool '{name}' is not available."}
     else:
         try:
             args = tool.inputs.model_validate(decision["args"])
             result = tool.run(**args.model_dump())
-            # TODO: Make each custom tool return only the small result the model needs.
             if len(json.dumps(result, ensure_ascii=False)) > 4000:
-                result = {"status": "error", "detail": "The tool result is too large. Narrow the request."}
-        except ValidationError:
-            result = {"status": "error", "detail": "Tool inputs are missing or invalid."}
+                result = {"status": "error", "detail": "The tool result is too large. Narrow the query."}
+        except ValidationError as exc:
+            result = {"status": "error", "detail": f"Invalid tool inputs: {exc.errors()[0]['msg']}"}
+        except ValueError as exc:
+            result = {"status": "error", "detail": str(exc)}
         except Exception as error:
             logger.warning("Tool %s failed (%s)", name, type(error).__name__)
-            result = {"status": "error", "detail": "The tool failed. Try a different request."}
+            result = {"status": "error", "detail": "The tool failed. Check the supplied inputs."}
     return {"observations": state["observations"] + [{"tool": name, "result": result}]}
 
 
-def next_step(state):
-    # TODO: If your project needs a new route, add it here and explain it in
-    # your diagram. Keep a stopping condition for every route.
+def next_step(state: State) -> str:
     return "finish" if state["answer"] else "tool"
 
 
@@ -71,13 +76,21 @@ builder.add_edge("tool", "decide")
 graph = builder.compile()
 
 
-def reply(query, history):
-    result = graph.invoke({
-        "query": query,
-        "history": history,
-        "observations": [],
-        "decision": {},
-        "steps": 0,
-        "answer": "",
-    })
-    return {"answer": result["answer"][:4000], "tools": [item["tool"] for item in result["observations"]]}
+def reply(query: str, history: list[dict]) -> dict:
+    result = graph.invoke(
+        {
+            "query": query,
+            "history": history,
+            "observations": [],
+            "decision": {},
+            "steps": 0,
+            "answer": "",
+            "model_used": "",
+        }
+    )
+    return {
+        "answer": result["answer"][:4000],
+        "tools": [item["tool"] for item in result["observations"]],
+        "steps": result["steps"],
+        "model": result.get("model_used", ""),
+    }
