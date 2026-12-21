@@ -1,4 +1,4 @@
-"""Chunked passage retrieval over official SDG 12 and Philippine policy files in knowledge/."""
+"""Passage retrieval over PDF and Markdown sources in knowledge/."""
 from __future__ import annotations
 
 import re
@@ -9,7 +9,7 @@ KNOWLEDGE_DIR = Path(__file__).resolve().parents[1] / "knowledge"
 STOP_WORDS = {
     "the", "a", "an", "is", "are", "what", "how", "for", "to", "of",
     "in", "and", "i", "me", "can", "about", "do", "does", "my", "it", "our", "we",
-    "what", "which", "under", "on", "with", "that", "this",
+    "which", "under", "on", "with", "that", "this",
 }
 PRIORITY_PHRASES = (
     "ra 9003", "9003", "dao 2023-02", "2023-02", "ra 11898", "11898",
@@ -18,12 +18,13 @@ PRIORITY_PHRASES = (
 
 
 def _keywords(text: str) -> set[str]:
+    """Splits text into lowercase search words without stop words."""
     return set(re.findall(r"[a-z0-9]+", text.lower())) - STOP_WORDS
 
 
 @lru_cache(maxsize=1)
 def load_passages() -> tuple[dict, ...]:
-    """Load and chunk .pdf, .md, and .txt sources under knowledge/, keeping source/page metadata."""
+    """Reads and chunks all PDF, Markdown, and text files inside knowledge/."""
     passages: list[dict] = []
     if not KNOWLEDGE_DIR.exists():
         return ()
@@ -67,7 +68,7 @@ def load_passages() -> tuple[dict, ...]:
 
 
 def search_sdg_policy(query: str, collection: str = "all") -> dict:
-    """Search official UN SDG 12, Ellen MacArthur, and Philippine RA 9003/11898 passages."""
+    """Finds up to 4 relevant passages with at most 2 passages from the same file."""
     q = query.strip()
     if not q:
         raise ValueError("Search query cannot be empty.")
@@ -96,15 +97,25 @@ def search_sdg_policy(query: str, collection: str = "all") -> dict:
         ranked.append((overlap + phrase_boost, row))
 
     ranked.sort(key=lambda item: item[0], reverse=True)
-    matches = [
-        {
-            "id": row["id"],
-            "source": row["source"],
-            "collection": row["collection"],
-            "page": row["page"],
-            "score": round(score, 3),
-            "excerpt": row["text"][:450],
-        }
-        for score, row in ranked[:4]
-    ]
+
+    matches: list[dict] = []
+    per_source: dict[str, int] = {}
+    for score, row in ranked:
+        src = row["source"]
+        if per_source.get(src, 0) >= 2:
+            continue
+        per_source[src] = per_source.get(src, 0) + 1
+        matches.append(
+            {
+                "id": row["id"],
+                "source": src,
+                "collection": row["collection"],
+                "page": row["page"],
+                "score": round(score, 3),
+                "excerpt": row["text"][:450],
+            }
+        )
+        if len(matches) >= 4:
+            break
+
     return {"matches": matches, "count": len(matches)}

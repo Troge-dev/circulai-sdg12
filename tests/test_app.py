@@ -1,4 +1,4 @@
-"""Automated unit and FastAPI integration tests for CirculAI (SDG 12)."""
+"""Unit and FastAPI integration tests for CirculAI."""
 from __future__ import annotations
 
 import json
@@ -24,7 +24,10 @@ from tools.waste_audit import (
 
 
 class TestCirculAIBackend(unittest.TestCase):
+    """Tests tool registration, RAG search, math checks, and API endpoints."""
+
     def test_four_tools_registered_and_strict_schema(self):
+        """Verifies all 4 tools are registered and reject unknown arguments."""
         self.assertEqual(
             set(TOOLS.keys()),
             {
@@ -51,21 +54,28 @@ class TestCirculAIBackend(unittest.TestCase):
                 }
             )
 
-    def test_rag_loads_pdfs_and_md_with_bounded_payload(self):
+    def test_rag_loads_pdfs_and_md_without_ra9003_duplicate(self):
+        """Verifies RAG indexes PDFs/MD files and limits results per source file."""
         passages = load_passages()
         sources = {p["source"] for p in passages}
         collections = {p["collection"] for p in passages}
         self.assertIn("denr_dao_2023_02_ra_11898_epr_irr.pdf", sources)
         self.assertIn("un_sdg12_extended_report_2026.pdf", sources)
+        self.assertNotIn("ra_9003_ecological_solid_waste_management_act.md", sources)
         self.assertNotIn("SOURCES.md", sources)
         self.assertTrue({"un_sdg", "circular_framework", "ph_policy"}.issubset(collections))
 
-        for query in ("DAO 2023-02 EPR recovery", "Target 12.5 recycling"):
+        for query in ("DAO 2023-02 EPR recovery", "Target 12.5 recycling", "RA 9003 segregation"):
             res = search_sdg_policy(query)
             self.assertGreater(res["count"], 0, f"No matches for {query}")
             self.assertLess(len(json.dumps(res, ensure_ascii=False)), 4000)
+            counts: dict[str, int] = {}
+            for m in res["matches"]:
+                counts[m["source"]] = counts.get(m["source"], 0) + 1
+                self.assertLessEqual(counts[m["source"]], 2)
 
     def test_decimal_waste_impact_precision_and_validation(self):
+        """Verifies exact Decimal calculations and input validation."""
         cafe = calculate_waste_impact("PET Cups", 350, 12, 2.50, 300, 60)
         self.assertEqual(cafe["annual_baseline_kg"], "1260.00")
         self.assertEqual(cafe["annual_diverted_kg"], "756.00")
@@ -85,6 +95,7 @@ class TestCirculAIBackend(unittest.TestCase):
                 calculate_waste_impact(*bad_args)
 
     def test_readiness_and_5r_for_both_settings(self):
+        """Verifies readiness scoring and 5R steps for SME and campus settings."""
         r = score_circularity_readiness("sme_cafe", True, False, True, False, False)
         self.assertEqual(r["readiness_score"], 50)
         self.assertEqual(r["maturity_tier"], "Transitional")
@@ -96,6 +107,7 @@ class TestCirculAIBackend(unittest.TestCase):
         self.assertTrue(any("canteen" in s.lower() or "campus" in s.lower() for s in campus_rec["prioritized_actions"]))
 
     def test_fastapi_endpoints_and_workflow_guards(self):
+        """Verifies HTTP routes, decision step cap, and unknown-tool error handling."""
         client = TestClient(main.app)
         home = client.get("/")
         self.assertEqual(home.status_code, 200)
@@ -108,7 +120,6 @@ class TestCirculAIBackend(unittest.TestCase):
         self.assertEqual(rst.status_code, 200)
         self.assertEqual(rst.json(), {"messages": []})
 
-        # Verify MAX_DECISIONS limit stops runaway loops cleanly
         over_limit = decide(
             {
                 "query": "test",
@@ -122,7 +133,6 @@ class TestCirculAIBackend(unittest.TestCase):
         )
         self.assertIn("step limit", over_limit["answer"].lower())
 
-        # Verify execute_tool catches unknown tools and Pydantic ValidationError cleanly
         bad_tool = execute_tool(
             {
                 "query": "test",
@@ -150,6 +160,7 @@ class TestCirculAIBackend(unittest.TestCase):
         self.assertEqual(bad_args["observations"][0]["result"]["status"], "error")
 
     def test_mocked_chat_roundtrip_updates_session_memory(self):
+        """Verifies a chat turn saves messages into the session window."""
         client = TestClient(main.app)
         with patch(
             "main.reply",

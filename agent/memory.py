@@ -1,4 +1,4 @@
-"""Store a small recent-history window for each browser conversation."""
+"""Keeps the last 10 messages per browser session."""
 
 from dataclasses import dataclass, field
 from secrets import token_urlsafe
@@ -12,17 +12,18 @@ IDLE_SECONDS = 3600
 
 @dataclass
 class Conversation:
+    """Stores recent chat turns for one browser session."""
+
     messages: list[dict] = field(default_factory=list)
     touched: float = field(default_factory=monotonic)
     lock: Lock = field(default_factory=Lock)
 
     def remember(self, user, reply):
+        """Appends one user-assistant exchange and trims older messages."""
         self.messages.extend([
             {"role": "user", "content": user},
             {"role": "assistant", "content": reply[:1500]},
         ])
-        # TODO: Decide which earlier information your use case needs and how
-        # to keep it small. Test a follow-up and a new conversation.
         del self.messages[:-HISTORY_MESSAGES]
 
 
@@ -31,6 +32,7 @@ sessions_lock = Lock()
 
 
 def open_conversation(token, *, reset=False):
+    """Loads an active session or creates a fresh one."""
     with sessions_lock:
         now = monotonic()
         for expired in [key for key, chat in sessions.items() if now - chat.touched >= IDLE_SECONDS]:

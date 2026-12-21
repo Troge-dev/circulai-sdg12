@@ -1,4 +1,4 @@
-"""Ask Gemini (with transient fallback) what action to take next. Only workflow executes tools."""
+"""Calls Gemini with automatic fallback and stops repeat tool loops."""
 
 import json
 import os
@@ -13,11 +13,11 @@ from tools.registry import TOOLS
 
 DEFAULT_MODEL = "gemini-4-hydrogen"
 DEFAULT_THINKING_LEVEL = "low"
-FALLBACK_MODELS = ("gemini-3.5-flash", "gemini-3.1-flash-lite")
+FALLBACK_MODELS = ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite")
 
 
 def get_api_key() -> str:
-    """Resolve Gemini API key from environment variables without exposing secrets."""
+    """Reads the Gemini API key from environment variables."""
     for name in ("GEMINI_API_KEY", "GEMINI_API_KEY_1", "GOOGLE_API_KEY"):
         val = os.getenv(name, "").strip()
         if val and "your_" not in val.lower():
@@ -27,7 +27,7 @@ def get_api_key() -> str:
 
 @lru_cache(maxsize=6)
 def model(model_name: str = DEFAULT_MODEL, thinking_level: str = DEFAULT_THINKING_LEVEL, *, bind_tools: bool = True):
-    """Build and cache a Gemini chat model client (tool-bound or answer-only)."""
+    """Creates and caches a Gemini chat client."""
     key = get_api_key()
     if not key:
         raise ValueError("Set GEMINI_API_KEY in .env.")
@@ -37,7 +37,7 @@ def model(model_name: str = DEFAULT_MODEL, thinking_level: str = DEFAULT_THINKIN
         "api_key": key,
         "temperature": 0.1,
         "max_retries": 1,
-        "timeout": 25,
+        "timeout": 45,
         "max_output_tokens": 1100,
     }
     if model_name.startswith("gemini-4") and thinking_level:
@@ -50,6 +50,7 @@ def model(model_name: str = DEFAULT_MODEL, thinking_level: str = DEFAULT_THINKIN
 
 
 def _is_transient_error(exc: Exception) -> bool:
+    """Checks if a model error is a temporary quota or server issue."""
     msg = f"{type(exc).__name__} {exc}".upper()
     return any(
         code in msg
@@ -57,11 +58,13 @@ def _is_transient_error(exc: Exception) -> bool:
             "503", "429", "504", "500",
             "UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED",
             "OVERLOADED", "QUOTA", "RATE", "GOOGLEAPIERROR", "INTERNAL",
+            "TIMEOUT", "READTIMEOUT", "CONNECTTIMEOUT",
         )
     )
 
 
 def _extract_text(content: Any) -> str:
+    """Converts model response content into plain text."""
     if isinstance(content, str):
         return content.strip()
     if isinstance(content, list):
@@ -75,7 +78,7 @@ def _extract_text(content: Any) -> str:
 
 
 def _already_succeeded(observations: list[dict], tool_name: str) -> bool:
-    """Detect whether a tool already returned a successful result in the current turn."""
+    """Checks if a tool already ran cleanly during the current turn."""
     for item in observations:
         if item.get("tool") == tool_name:
             res = item.get("result")
@@ -85,7 +88,7 @@ def _already_succeeded(observations: list[dict], tool_name: str) -> bool:
 
 
 def choose(state: dict) -> dict:
-    """Obtain the next validated tool call or final answer from Gemini."""
+    """Gets the next tool call or final answer from Gemini."""
     if not SYSTEM_PROMPT.strip() or not get_api_key():
         return {"answer": "Set your project instructions in agent/prompt.py and add GEMINI_API_KEY to .env to begin."}
 
@@ -104,7 +107,6 @@ def choose(state: dict) -> dict:
             )
             if response.tool_calls:
                 call = response.tool_calls[0]
-                # Guard against repeat tool loops (e.g., calling calculate_waste_impact twice in one turn).
                 if _already_succeeded(observations, call["name"]):
                     final_resp = model(model_name, thinking, bind_tools=False).invoke(
                         [

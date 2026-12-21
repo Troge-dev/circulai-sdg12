@@ -1,4 +1,4 @@
-"""Deterministic Decimal waste audit, circularity readiness, and 5R recommendation tools."""
+"""Waste impact calculator, readiness scorer, and 5R recommendation tools."""
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
@@ -6,7 +6,7 @@ from typing import Any
 
 
 def _to_decimal(value: Any, name: str, *, allow_zero: bool = False) -> Decimal:
-    """Strictly parse finite numeric values; reject missing, NaN, Inf, or invalid negatives."""
+    """Converts a number to Decimal and rejects missing or out-of-range values."""
     if value is None or isinstance(value, bool):
         raise ValueError(f"Missing or invalid numeric value for '{name}'.")
     try:
@@ -23,6 +23,7 @@ def _to_decimal(value: Any, name: str, *, allow_zero: bool = False) -> Decimal:
 
 
 def _q2(val: Decimal) -> str:
+    """Rounds a Decimal value to two decimal places."""
     return str(val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
@@ -35,7 +36,7 @@ def calculate_waste_impact(
     diversion_rate_pct: float,
     material_category: str = "plastic_packaging",
 ) -> dict[str, Any]:
-    """Calculate exact annual kg diverted, PHP savings, and CO2e proxy using Decimal arithmetic."""
+    """Calculates annual waste diverted, gross PHP savings, and CO2e proxy."""
     if not stream_name.strip():
         raise ValueError("stream_name is required.")
 
@@ -87,7 +88,7 @@ def score_circularity_readiness(
     mrf_or_pro_partnership: bool,
     publishes_sustainability_log: bool,
 ) -> dict[str, Any]:
-    """Score SME or campus operational alignment with SDG 12 and RA 9003/11898 (0-100)."""
+    """Scores circularity practices from 0 to 100 and lists missing steps."""
     criteria = [
         ("Segregation at Source (RA 9003 Sec. 21)", segregation_at_source, 25),
         ("Daily Waste Weight Tracking (SDG 12.5.1)", tracks_waste_weights, 20),
@@ -108,7 +109,7 @@ def score_circularity_readiness(
 
 
 def recommend_5r_interventions(setting: str, material_category: str) -> dict[str, Any]:
-    """Return prioritized 5R interventions tailored to an SME/cafe or university campus."""
+    """Returns 5R waste reduction steps for an SME/cafe or school campus."""
     playbooks = {
         "plastic_packaging": {
             "sdg_target": "Target 12.5 & Indicator 12.5.1",

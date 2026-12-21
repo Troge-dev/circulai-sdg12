@@ -1,4 +1,4 @@
-"""Run a bounded decide -> tool -> decide LangGraph loop, then return the reply."""
+"""LangGraph decide -> tool -> decide workflow."""
 
 import json
 import logging
@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 
 class State(TypedDict):
+    """Tracks one conversation turn inside the graph."""
+
     query: str
     history: list[dict]
     observations: list[dict]
@@ -25,12 +27,12 @@ class State(TypedDict):
 
 
 def decide(state: State) -> dict:
+    """Asks the controller for the next tool call or final reply."""
     if state["steps"] >= MAX_DECISIONS:
         return {"answer": "I reached my step limit (4/4). Please ask for one audit step at a time."}
     try:
         decision = choose(state)
     except Exception as error:
-        # Log the error type only; provider exception details may contain sensitive data.
         logger.warning("Model request failed (%s)", type(error).__name__)
         return {"answer": "The model could not respond right now. Please try again shortly or check server settings."}
     return {
@@ -42,6 +44,7 @@ def decide(state: State) -> dict:
 
 
 def execute_tool(state: State) -> dict:
+    """Validates tool arguments and runs the requested tool."""
     decision = state["decision"]
     name = decision["tool"]
     tool = TOOLS.get(name)
@@ -64,6 +67,7 @@ def execute_tool(state: State) -> dict:
 
 
 def next_step(state: State) -> str:
+    """Ends the graph once an answer is ready, otherwise runs the chosen tool."""
     return "finish" if state["answer"] else "tool"
 
 
@@ -77,6 +81,7 @@ graph = builder.compile()
 
 
 def reply(query: str, history: list[dict]) -> dict:
+    """Runs the graph for one user message and returns the answer and tools used."""
     result = graph.invoke(
         {
             "query": query,
