@@ -279,6 +279,7 @@
   .msg-body ul, .msg-body ol { margin: .25rem 0 .68rem; padding-inline-start: 1.35rem; }
   .msg-body li { margin: .24rem 0; }
   .msg-body code { background: var(--bg-app); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: .08rem .32rem; font-size: .86em; }
+  .msg-body hr { border: 0; border-top: 1.5px solid var(--border-subtle); margin: .85rem 0; }
 
   .composer-dock {
     position: sticky;

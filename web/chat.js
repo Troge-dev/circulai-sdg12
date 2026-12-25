@@ -53,15 +53,63 @@ function mergeSources(apiSources, text) {
   return merged;
 }
 
+const SUBSCRIPTS = { 0: "₀", 1: "₁", 2: "₂", 3: "₃", 4: "₄", 5: "₅", 6: "₆", 7: "₇", 8: "₈", 9: "₉" };
+const SUPERSCRIPTS = { 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
+
+function cleanLatexExpr(expr) {
+  let out = String(expr || "");
+  for (let pass = 0; pass < 4; pass += 1) {
+    const next = out.replace(/\\(?:text|mathrm|mathbf|textbf|operatorname)\{([^{}]*)\}/g, "$1");
+    if (next === out) break;
+    out = next;
+  }
+  out = out
+    .replace(/\\times/g, "×")
+    .replace(/\\cdot/g, "·")
+    .replace(/\\approx/g, "≈")
+    .replace(/\\leq?/g, "≤")
+    .replace(/\\geq?/g, "≥")
+    .replace(/\\%/g, "%")
+    .replace(/\\_/g, "_")
+    .replace(/\{([^{}]*)\}/g, "$1")
+    .replace(/_([0-9])/g, (_, d) => SUBSCRIPTS[d] || d)
+    .replace(/\^([0-9])/g, (_, d) => SUPERSCRIPTS[d] || d)
+    .replace(/[{}]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return out;
+}
+
+function normalizeMarkdownText(text) {
+  return String(text || "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/(\d+\.)\s*\n+\s*(\d+)/g, "$1$2")
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, inner) => cleanLatexExpr(inner))
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, inner) => cleanLatexExpr(inner))
+    .replace(/\\\((.+?)\\\)/g, (_, inner) => cleanLatexExpr(inner))
+    .replace(/\$((?:[^$\n]*?(?:\\[a-zA-Z]+|[_^{}])[^$\n]*?))\$/g, (_, inner) => cleanLatexExpr(inner))
+    .replace(/\\(?:text|mathrm|mathbf|textbf|operatorname)\{([^{}]*)\}/g, "$1");
+}
+
 function renderInline(text) {
   const frag = document.createDocumentFragment();
   let pos = 0;
-  for (const m of text.matchAll(/(`[^`\n]+`|\*\*[^*\n]+?\*\*)/g)) {
+  for (const m of text.matchAll(/(`[^`\n]+`|\*\*[^\n]+?\*\*|\*(?!\s)[^*\n]+?(?<!\s)\*)/g)) {
     if (m.index > pos) frag.append(document.createTextNode(text.slice(pos, m.index)));
     const tok = m[0];
-    const el = document.createElement(tok.startsWith("`") ? "code" : "strong");
-    el.textContent = tok.startsWith("`") ? tok.slice(1, -1) : tok.slice(2, -2);
-    frag.append(el);
+    if (tok.startsWith("`")) {
+      const el = document.createElement("code");
+      el.textContent = tok.slice(1, -1);
+      frag.append(el);
+    } else if (tok.startsWith("**")) {
+      const el = document.createElement("strong");
+      el.append(renderInline(tok.slice(2, -2)));
+      frag.append(el);
+    } else {
+      const el = document.createElement("em");
+      el.append(renderInline(tok.slice(1, -1)));
+      frag.append(el);
+    }
     pos = m.index + tok.length;
   }
   if (pos < text.length) frag.append(document.createTextNode(text.slice(pos)));
@@ -70,12 +118,18 @@ function renderInline(text) {
 
 function renderMarkdown(text) {
   const frag = document.createDocumentFragment();
-  const lines = String(text || "").replace(/\r\n?/g, "\n").split("\n");
+  const lines = normalizeMarkdownText(text).split("\n");
   let i = 0;
 
   while (i < lines.length) {
     const line = lines[i];
     if (!line.trim()) { i += 1; continue; }
+
+    if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+      frag.append(document.createElement("hr"));
+      i += 1;
+      continue;
+    }
 
     const heading = line.match(/^(#{1,4})\s+(.+)$/);
     if (heading) {
@@ -103,7 +157,11 @@ function renderMarkdown(text) {
     const p = document.createElement("p");
     p.append(renderInline(line));
     i += 1;
-    while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|\s*[-*]\s|\s*\d+\.\s)/.test(lines[i])) {
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !/^(#{1,4}\s|\s*[-*]\s|\s*\d+\.\s|\s*(?:---+|\*\*\*+|___+)\s*$)/.test(lines[i])
+    ) {
       p.append(document.createElement("br"), renderInline(lines[i]));
       i += 1;
     }
