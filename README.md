@@ -6,7 +6,19 @@ CirculAI is an applied UN SDG 12 (Responsible Consumption and Production) adviso
 
 ## 🔗 Project Workflow
 
-![CirculAI System Workflow](assets/system-workflow.png)
+```mermaid
+flowchart TD
+    U["Browser UI (web/chat.js)"] -->|"POST /api/chat"| API["FastAPI Server (main.py): Cookie Session & Lock"]
+    API --> LG["LangGraph StateGraph: decide (max 4 steps)"]
+    LG -->|"Broad query without metrics"| DIAG["Diagnostic Check: Ask 3 Questions (under 90 words)"]
+    LG -->|"Audit, policy, readiness, or 5R"| LLM["Multi-Model Controller: Gemini 3.5 Flash-Lite + DeepSeek Backup"]
+    LLM --> TOOLS["4 Pydantic Tools: Policy RAG, Decimal Math, Readiness, 5R"]
+    TOOLS --> OBS["Observations Scratchpad (4,000-char cap)"]
+    OBS --> LG
+    DIAG --> OUT["Citation-First Pure-DOM Reply & 10-Message Session Memory"]
+    LG -->|"Final answer"| OUT
+    OUT --> U
+```
 
 1. **User Message (`web/chat.js` -> `main.py`):** The browser sends `POST /api/chat` (`1` to `1,500` characters). FastAPI assigns an HTTP-only `ds314_session` cookie and prevents overlapping turns with a per-session lock (`409` on rapid double-clicks).
 2. **Diagnostic Check & Routing (`agent/prompt.py` + `agent/workflow.py`):** A bounded LangGraph `StateGraph` (`START -> decide -> execute_tool -> decide -> END`, max `4` decisions) asks three targeted diagnostic questions (under `90` words) when user metrics are missing, or routes directly to specialized tools.
