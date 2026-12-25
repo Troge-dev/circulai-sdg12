@@ -5,11 +5,17 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: python -m uvicorn main:app --host 0.0.0.0 --port $PORT
     envVars:
+      - key: LLM_PROVIDER
+        value: gemini
       - key: GEMINI_API_KEY
         sync: false
       - key: GEMINI_MODEL
-        value: gemini-4-hydrogen
+        value: gemini-3.5-flash-lite
       - key: GEMINI_THINKING_LEVEL
         value: low
+      - key: DEEPSEEK_API_KEY
+        sync: false
+      - key: DEEPSEEK_MODEL
+        value: deepseek-flash
       - key: PYTHON_VERSION
         value: 3.12.7

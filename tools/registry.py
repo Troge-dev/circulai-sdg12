@@ -1,4 +1,4 @@
-"""Tool registry with Pydantic input validation."""
+# Tool registry with Pydantic input validation.
 
 from dataclasses import dataclass
 from typing import Callable, Literal
@@ -13,16 +13,14 @@ from tools.waste_audit import (
 )
 
 
+# Wraps a tool description, strict input schema, and Python function.
 @dataclass(frozen=True)
 class Tool:
-    """Wraps a tool description, input schema, and Python function."""
-
     description: str
     inputs: type[BaseModel]
     run: Callable
 
     def declaration(self, name: str) -> dict:
-        """Builds a Gemini-compatible function schema."""
         schema = dict(self.inputs.model_json_schema())
         schema.pop("additionalProperties", None)
         return {
@@ -32,17 +30,15 @@ class Tool:
         }
 
 
+# Input fields for search_sdg_policy.
 class SearchPolicyInput(BaseModel):
-    """Input fields for search_sdg_policy."""
-
     model_config = ConfigDict(extra="forbid")
     query: str = Field(min_length=2, description="Topic, SDG target, or Philippine law rule to search.")
     collection: Literal["all", "un_sdg", "circular_framework", "ph_policy"] = "all"
 
 
+# Input fields for calculate_waste_impact.
 class WasteImpactInput(BaseModel):
-    """Input fields for calculate_waste_impact."""
-
     model_config = ConfigDict(extra="forbid")
     stream_name: str = Field(min_length=2, description="Name of waste stream, e.g., Single-use PET cups.")
     daily_units: float = Field(gt=0)
@@ -55,9 +51,8 @@ class WasteImpactInput(BaseModel):
     ] = "plastic_packaging"
 
 
+# Input fields for score_circularity_readiness.
 class ReadinessInput(BaseModel):
-    """Input fields for score_circularity_readiness."""
-
     model_config = ConfigDict(extra="forbid")
     setting: Literal["sme_cafe", "university_campus"] = "sme_cafe"
     segregation_at_source: bool
@@ -67,9 +62,8 @@ class ReadinessInput(BaseModel):
     publishes_sustainability_log: bool
 
 
+# Input fields for recommend_5r_interventions.
 class InterventionInput(BaseModel):
-    """Input fields for recommend_5r_interventions."""
-
     model_config = ConfigDict(extra="forbid")
     setting: Literal["sme_cafe", "university_campus"] = "sme_cafe"
     material_category: Literal["plastic_packaging", "food_organics", "paper_cardboard"] = "plastic_packaging"

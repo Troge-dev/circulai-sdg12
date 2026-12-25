@@ -1,10 +1,12 @@
-"""Unit and FastAPI integration tests for CirculAI."""
+# Unit and FastAPI integration tests for CirculAI.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -23,11 +25,9 @@ from tools.waste_audit import (
 )
 
 
+# Tests tool registration, RAG search, math checks, and API endpoints.
 class TestCirculAIBackend(unittest.TestCase):
-    """Tests tool registration, RAG search, math checks, and API endpoints."""
-
     def test_four_tools_registered_and_strict_schema(self):
-        """Verifies all 4 tools are registered and reject unknown arguments."""
         self.assertEqual(
             set(TOOLS.keys()),
             {
@@ -55,7 +55,6 @@ class TestCirculAIBackend(unittest.TestCase):
             )
 
     def test_rag_loads_pdfs_and_md_without_ra9003_duplicate(self):
-        """Verifies RAG indexes PDFs/MD files and limits results per source file."""
         passages = load_passages()
         sources = {p["source"] for p in passages}
         collections = {p["collection"] for p in passages}
@@ -75,7 +74,6 @@ class TestCirculAIBackend(unittest.TestCase):
                 self.assertLessEqual(counts[m["source"]], 2)
 
     def test_decimal_waste_impact_precision_and_validation(self):
-        """Verifies exact Decimal calculations and input validation."""
         cafe = calculate_waste_impact("PET Cups", 350, 12, 2.50, 300, 60)
         self.assertEqual(cafe["annual_baseline_kg"], "1260.00")
         self.assertEqual(cafe["annual_diverted_kg"], "756.00")
@@ -95,7 +93,6 @@ class TestCirculAIBackend(unittest.TestCase):
                 calculate_waste_impact(*bad_args)
 
     def test_readiness_and_5r_for_both_settings(self):
-        """Verifies readiness scoring and 5R steps for SME and campus settings."""
         r = score_circularity_readiness("sme_cafe", True, False, True, False, False)
         self.assertEqual(r["readiness_score"], 50)
         self.assertEqual(r["maturity_tier"], "Transitional")
@@ -107,7 +104,6 @@ class TestCirculAIBackend(unittest.TestCase):
         self.assertTrue(any("canteen" in s.lower() or "campus" in s.lower() for s in campus_rec["prioritized_actions"]))
 
     def test_fastapi_endpoints_and_workflow_guards(self):
-        """Verifies HTTP routes, decision step cap, and unknown-tool error handling."""
         client = TestClient(main.app)
         home = client.get("/")
         self.assertEqual(home.status_code, 200)
@@ -160,7 +156,6 @@ class TestCirculAIBackend(unittest.TestCase):
         self.assertEqual(bad_args["observations"][0]["result"]["status"], "error")
 
     def test_mocked_chat_roundtrip_updates_session_memory(self):
-        """Verifies a chat turn saves messages into the session window."""
         client = TestClient(main.app)
         with patch(
             "main.reply",
@@ -172,6 +167,19 @@ class TestCirculAIBackend(unittest.TestCase):
         hist = client.get("/api/session").json()["messages"]
         self.assertEqual(len(hist), 2)
         self.assertEqual(hist[0]["content"], "Audit 100 cups")
+
+    def test_deepseek_fallback_when_gemini_fails(self):
+        from agent.controller import choose
+
+        fake_resp = SimpleNamespace(
+            raise_for_status=lambda: None,
+            json=lambda: {"choices": [{"message": {"content": "DeepSeek SDG 12 backup reply", "tool_calls": []}}]},
+        )
+        env = {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "fake-g", "DEEPSEEK_API_KEY": "fake-ds", "DEEPSEEK_MODEL": "deepseek-flash"}
+        with patch.dict(os.environ, env, clear=False), patch("agent.controller.model", side_effect=RuntimeError("429 RESOURCE_EXHAUSTED")), patch("agent.controller.time.sleep"), patch("agent.controller.httpx.post", return_value=fake_resp):
+            res = choose({"query": "How can my cafe cut waste?", "history": [], "observations": []})
+            self.assertEqual(res["model"], "deepseek-flash")
+            self.assertEqual(res["answer"], "DeepSeek SDG 12 backup reply")
 
 
 if __name__ == "__main__":

@@ -4,26 +4,71 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CirculAI — SDG 12 Waste &amp; Circularity Advisor</title>
+  <link rel="icon" type="image/png" href="/web/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Righteous&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/web/style.css">
   <script src="/web/chat.js" defer></script>
 </head>
 <body>
-  <main>
-    <header>
-      <div>
-        <h1>CirculAI — SDG 12 Waste &amp; Circularity Advisor</h1>
-        <p>Helps Philippine cafes, small businesses, and school campuses audit waste, save costs, and follow SDG 12 and RA 9003 / RA 11898.</p>
-        <p><small>Gives planning estimates only, not official government compliance certificates.</small></p>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-copy">
+        <span class="eyebrow">UN SDG 12 · RA 9003 · RA 11898</span>
+        <div class="brand-title-row">
+          <img class="brand-logo" src="/web/logo.png" alt="CirculAI logo" width="52" height="52">
+          <h1>CirculAI — SDG 12 Waste &amp; Circularity Advisor</h1>
+        </div>
+        <p class="subtitle">Helps Philippine cafes, small businesses, and school campuses audit waste, save costs, and follow SDG 12 and RA 9003 / RA 11898.</p>
+        <p class="disclaimer"><small>Gives planning estimates only, not official government compliance certificates.</small></p>
       </div>
       <button type="button" id="reset" disabled>New conversation</button>
-    </header>
-    <p id="status" role="status">Connecting…</p>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section id="starters" class="starters" aria-label="Sample prompts">
+      <h2 class="starters-heading">Try a circularity scenario</h2>
+      <div class="starter-grid">
+        <button type="button" class="starter-card" data-prompt="Audit our CDO cafe: 350 single-use plastic cups/day (12g each, PHP 2.50/cup), 300 days/year, shifting 60% to reusable mugs.">
+          <span class="starter-tag">Waste Audit</span>
+          <span class="starter-title">CDO cafe plastic cup shift</span>
+          <span class="starter-desc">Compute annual kg diverted, PHP savings, and CO2e impact.</span>
+        </button>
+        <button type="button" class="starter-card" data-prompt="Our university canteen generates 450 food waste portions/day at 100g each (PHP 5/portion), 240 days/year. What is our impact at 50% diversion, and what 5R steps fit a campus?">
+          <span class="starter-tag">Campus 5R</span>
+          <span class="starter-title">University canteen food waste</span>
+          <span class="starter-desc">Pair SDG 12.3 diversion numbers with campus 5R actions.</span>
+        </button>
+        <button type="button" class="starter-card" data-prompt="Score our cafe's circularity readiness: we segregate waste and offer reusable mugs, but we do not track daily weights, have no MRF partner, and do not publish sustainability logs.">
+          <span class="starter-tag">Readiness</span>
+          <span class="starter-title">Score cafe circularity (0–100)</span>
+          <span class="starter-desc">Check gaps against SDG 12 and RA 9003 / RA 11898 criteria.</span>
+        </button>
+        <button type="button" class="starter-card" data-prompt="Under RA 9003 and DENR DAO 2023-02, what are the waste segregation and plastic recovery obligations for businesses?">
+          <span class="starter-tag">PH Policy</span>
+          <span class="starter-title">RA 9003 &amp; DAO 2023-02 rules</span>
+          <span class="starter-desc">Search local environmental policy with verified citations.</span>
+        </button>
+      </div>
+    </section>
+
     <section id="messages" aria-label="Conversation" aria-live="polite"></section>
-    <form id="chat">
-      <label for="message">Your message</label>
-      <textarea id="message" rows="2" maxlength="1500" required></textarea>
-      <button id="send" disabled>Send</button>
-    </form>
   </main>
+
+  <footer class="composer-dock">
+    <div class="composer-inner">
+      <div class="status-row">
+        <p id="status" role="status" data-state="busy">Connecting…</p>
+        <span class="composer-hint">Enter to send · Shift+Enter for new line</span>
+      </div>
+      <form id="chat">
+        <label class="sr-only" for="message">Your message</label>
+        <textarea id="message" rows="2" maxlength="1500" placeholder="Describe your cafe or campus waste stream, or ask about SDG 12, RA 9003, or RA 11898…" required></textarea>
+        <button id="send" disabled>Send</button>
+      </form>
+    </div>
+  </footer>
 </body>
 </html>

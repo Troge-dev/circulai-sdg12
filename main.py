@@ -1,4 +1,4 @@
-"""FastAPI web server for CirculAI."""
+# FastAPI web server for CirculAI.
 
 import os
 from pathlib import Path
@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / ".env")
 
-from agent.controller import get_api_key
+from agent.controller import has_api_key
 from agent.memory import open_conversation
 from agent.prompt import SYSTEM_PROMPT
 from agent.workflow import reply
@@ -22,15 +22,14 @@ app.mount("/web", StaticFiles(directory=ROOT / "web"), name="web")
 COOKIE = "ds314_session"
 
 
+# Validates incoming chat messages from the browser.
 class ChatInput(BaseModel):
-    """Validates incoming user messages."""
-
     model_config = ConfigDict(str_strip_whitespace=True)
     message: str = Field(min_length=1, max_length=1500)
 
 
+# Loads or resets the caller's cookie-backed session.
 def browser_chat(request: Request, response: Response, *, reset: bool = False):
-    """Returns or resets the user's current chat session."""
     current = request.cookies.get(COOKIE)
     token, conversation = open_conversation(current, reset=reset)
     if token != current:
@@ -45,31 +44,31 @@ def browser_chat(request: Request, response: Response, *, reset: bool = False):
     return conversation
 
 
+# Serves the main web interface.
 @app.get("/")
 def home():
-    """Serves the main chat page."""
     return FileResponse(ROOT / "web" / "index.html")
 
 
+# Reports configuration status and current session messages.
 @app.get("/api/session")
 def session(request: Request, response: Response):
-    """Checks setup status and returns current chat history."""
     conversation = browser_chat(request, response)
     with conversation.lock:
-        configured = bool(SYSTEM_PROMPT.strip() and get_api_key())
+        configured = bool(SYSTEM_PROMPT.strip() and has_api_key())
         return {"configured": configured, "messages": list(conversation.messages)}
 
 
+# Clears the current session history.
 @app.post("/api/reset")
 def reset(request: Request, response: Response):
-    """Clears the current conversation history."""
     browser_chat(request, response, reset=True)
     return {"messages": []}
 
 
+# Runs one turn through LangGraph and saves it in session memory.
 @app.post("/api/chat")
 def chat(body: ChatInput, request: Request, response: Response):
-    """Processes one chat message and saves it to session memory."""
     conversation = browser_chat(request, response)
     if not conversation.lock.acquire(blocking=False):
         raise HTTPException(409, "Please wait for your previous message to finish.")

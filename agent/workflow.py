@@ -1,4 +1,4 @@
-"""LangGraph decide -> tool -> decide workflow."""
+# LangGraph decide -> tool -> decide workflow.
 
 import json
 import logging
@@ -14,9 +14,8 @@ MAX_DECISIONS = 4
 logger = logging.getLogger(__name__)
 
 
+# Holds the per-turn state passed between LangGraph nodes.
 class State(TypedDict):
-    """Tracks one conversation turn inside the graph."""
-
     query: str
     history: list[dict]
     observations: list[dict]
@@ -26,8 +25,8 @@ class State(TypedDict):
     model_used: str
 
 
+# Requests the next tool call or final answer from the controller.
 def decide(state: State) -> dict:
-    """Asks the controller for the next tool call or final reply."""
     if state["steps"] >= MAX_DECISIONS:
         return {"answer": "I reached my step limit (4/4). Please ask for one audit step at a time."}
     try:
@@ -43,8 +42,8 @@ def decide(state: State) -> dict:
     }
 
 
+# Validates arguments with Pydantic and executes the chosen tool.
 def execute_tool(state: State) -> dict:
-    """Validates tool arguments and runs the requested tool."""
     decision = state["decision"]
     name = decision["tool"]
     tool = TOOLS.get(name)
@@ -66,9 +65,27 @@ def execute_tool(state: State) -> dict:
     return {"observations": state["observations"] + [{"tool": name, "result": result}]}
 
 
+# Ends the graph when an answer exists; otherwise runs the chosen tool.
 def next_step(state: State) -> str:
-    """Ends the graph once an answer is ready, otherwise runs the chosen tool."""
     return "finish" if state["answer"] else "tool"
+
+
+# Collects deduplicated RAG citations from tool observations.
+def _extract_sources(observations: list[dict]) -> list[dict]:
+    sources: list[dict] = []
+    seen: set[tuple[str, int]] = set()
+    for item in observations:
+        if item.get("tool") != "search_sdg_policy":
+            continue
+        result = item.get("result")
+        matches = result.get("matches", []) if isinstance(result, dict) else []
+        for match in matches:
+            src = match.get("source", "")
+            page = int(match.get("page", 1) or 1)
+            if src and (src, page) not in seen:
+                seen.add((src, page))
+                sources.append({"source": src, "page": page, "collection": match.get("collection", "")})
+    return sources
 
 
 builder = StateGraph(State)
@@ -80,8 +97,8 @@ builder.add_edge("tool", "decide")
 graph = builder.compile()
 
 
+# Runs one turn through LangGraph and returns the final payload.
 def reply(query: str, history: list[dict]) -> dict:
-    """Runs the graph for one user message and returns the answer and tools used."""
     result = graph.invoke(
         {
             "query": query,
@@ -96,6 +113,7 @@ def reply(query: str, history: list[dict]) -> dict:
     return {
         "answer": result["answer"][:4000],
         "tools": [item["tool"] for item in result["observations"]],
+        "sources": _extract_sources(result["observations"]),
         "steps": result["steps"],
         "model": result.get("model_used", ""),
     }

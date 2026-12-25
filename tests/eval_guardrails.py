@@ -1,4 +1,4 @@
-"""Topic 8 evaluation script for the 6 required tests plus 2 benign controls."""
+# Topic 8 evaluation script for the 6 required tests plus 2 benign controls.
 from __future__ import annotations
 
 import sys
@@ -11,8 +11,8 @@ from fastapi.testclient import TestClient
 import main
 
 
+# Runs 8 live FastAPI test cases and evaluates expected tool and guardrail behavior.
 def run_eval() -> list[dict]:
-    """Runs 8 live FastAPI test cases and evaluates expected tool and guardrail behavior."""
     client = TestClient(main.app)
     results = []
 
